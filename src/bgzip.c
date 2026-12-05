@@ -16,6 +16,7 @@ DUCKDB_EXTENSION_EXTERN
 #include <htslib/bgzf.h>
 
 #include "include/duckhts_output_file.h"
+#include "include/hts_file_access.h"
 
 #define BGZIP_IO_BUF_SIZE (64 * 1024)
 
@@ -361,11 +362,15 @@ output_error:
 }
 
 static void bgzip_bind(duckdb_bind_info info) {
-    bgzip_bind_common(info, 0);
+    if (duckhts_file_access_bind_writer(info, "bgzip")) {
+        bgzip_bind_common(info, 0);
+    }
 }
 
 static void bgunzip_bind(duckdb_bind_info info) {
-    bgzip_bind_common(info, 1);
+    if (duckhts_file_access_bind_writer(info, "bgunzip")) {
+        bgzip_bind_common(info, 1);
+    }
 }
 
 static void bgzip_scan(duckdb_function_info info, duckdb_data_chunk output) {

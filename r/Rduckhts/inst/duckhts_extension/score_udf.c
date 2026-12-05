@@ -2058,6 +2058,11 @@ static void score_bind(duckdb_bind_info info) {
     }
     if (regions_overlap != INT64_MIN) bind->regions_overlap = (int)regions_overlap;
     if (targets_overlap != INT64_MIN) bind->targets_overlap = (int)targets_overlap;
+    if (bind->log_path && bind->log_path[0] &&
+        !duckhts_file_access_bind_writer(info, "bcftools_score")) {
+        score_destroy_bind(bind);
+        return;
+    }
 
     if (bind->include_expr && bind->exclude_expr) {
         duckdb_bind_set_error(info, "bcftools_score: only one of include or exclude may be set");

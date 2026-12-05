@@ -2371,6 +2371,9 @@ static void add_result_columns(duckdb_bind_info info) {
 }
 
 static void duckhts_mosdepth_bind(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "duckhts_mosdepth")) {
+        return;
+    }
     duckdb_value prefix_val = duckdb_bind_get_parameter(info, 0);
     duckdb_value path_val = duckdb_bind_get_parameter(info, 1);
     mosdepth_bind_t *bind = NULL;

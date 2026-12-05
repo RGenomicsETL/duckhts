@@ -354,6 +354,51 @@ class DuckdbFileSystemRoute(unittest.TestCase):
             with self.assertRaisesRegex(duckdb.Error, "(?i)disabled|permission"):
                 connection.execute(ROW_DIGEST.format(options=""), [str(INDEXED)])
 
+    def test_writers_refuse_while_external_access_is_disabled(self):
+        """Each function that writes files binds with access on and refuses with it off, writing nothing."""
+        writers = {
+            "bcf_index": "SELECT * FROM bcf_index(?)",
+            "tabix_index": "SELECT * FROM tabix_index(?)",
+            "bam_index": "SELECT * FROM bam_index(?)",
+            "fasta_index": "SELECT * FROM fasta_index(?)",
+            "bgzip": "SELECT * FROM bgzip(?)",
+            "bgunzip": "SELECT * FROM bgunzip(?)",
+            "duckhts_mosdepth": "SELECT * FROM duckhts_mosdepth(? || '.mosdepth', ?)",
+            "duckhts_samtools_idxstats": "SELECT * FROM duckhts_samtools_idxstats(?)",
+            "genbank_to_fasta": "SELECT * FROM genbank_to_fasta(?, output_path := ? || '.fa')",
+            "bcftools_score": "SELECT * FROM bcftools_score(?, ?, columns := 'PLINK', log_path := ? || '.log')",
+        }
+        inputs = {
+            "bcf_index": ("formatcols.vcf.gz",),
+            "tabix_index": ("formatcols.vcf.gz",),
+            "bam_index": ("range.bam",),
+            "fasta_index": ("ce.fa",),
+            "bgzip": ("ce.fa",),
+            "bgunzip": ("formatcols.vcf.gz",),
+            "duckhts_mosdepth": ("range.bam", "range.bam", "range.bam.bai"),
+            "duckhts_samtools_idxstats": ("range.bam", "range.bam.bai"),
+            "genbank_to_fasta": ("genbank_circular_wrap.gb", "genbank_circular_wrap.gb"),
+            "bcftools_score": ("score_input.vcf", "score_summary.tsv", "score_input.vcf"),
+        }
+        for file_system in ("htslib", "duckdb"):
+            for writer, query in writers.items():
+                with self.subTest(file_system=file_system, writer=writer), \
+                        tempfile.TemporaryDirectory() as root:
+                    for name in set(inputs[writer]):
+                        shutil.copy(DATA / name, Path(root, name))
+                    parameters = [str(Path(root, name)) for name in inputs[writer] if not name.endswith(".bai")]
+                    before = sorted(os.listdir(root))
+                    with connect(file_system) as connection:
+                        connection.execute("SET enable_external_access = false")
+                        with self.assertRaisesRegex(
+                                duckdb.Error, writer + ": writes files, which is disabled while "
+                                "enable_external_access is false"):
+                            connection.execute(query, parameters).fetchall()
+                    self.assertEqual(sorted(os.listdir(root)), before)
+                    with connect(file_system) as connection:
+                        connection.execute(query, parameters).fetchall()
+                    self.assertNotEqual(sorted(os.listdir(root)), before)
+
     def test_index_lookup_ignores_the_working_directory(self):
         with connect("htslib") as oracle:
             contig = contigs(oracle, INDEXED)[0]

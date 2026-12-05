@@ -303,6 +303,9 @@ static void destroy_samtools_idxstats_bind(void *data) {
 }
 
 static void samtools_idxstats_bind(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "duckhts_samtools_idxstats")) {
+        return;
+    }
     duckdb_value path_val = duckdb_bind_get_parameter(info, 0);
     char *path = duckdb_get_varchar(path_val);
     char *output_path = NULL;

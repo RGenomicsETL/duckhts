@@ -1593,6 +1593,9 @@ static void destroy_fasta_index_bind(void *data) {
 }
 
 static void fasta_index_bind(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "fasta_index")) {
+        return;
+    }
     duckdb_value path_val = duckdb_bind_get_parameter(info, 0);
     char *file_path = duckdb_get_varchar(path_val);
     duckdb_destroy_value(&path_val);

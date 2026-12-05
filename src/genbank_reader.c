@@ -494,6 +494,9 @@ static void gb2fa_bind_destroy(void *data) {
 }
 
 static void genbank_to_fasta_bind(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "genbank_to_fasta")) {
+        return;
+    }
     duckdb_value val = duckdb_bind_get_parameter(info, 0);
     char *input = gb_bind_string(val);
     if (val) duckdb_destroy_value(&val);

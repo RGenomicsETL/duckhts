@@ -297,3 +297,30 @@ test_bgzip_execution <- function() {
 
 test_indexes_bgzip()
 test_bgzip_execution()
+
+# With external access off, writers fail at bind and leave the directory as it was.
+test_writers_respect_external_access <- function() {
+  tmp_dir <- tempfile("duckhts_writer_policy_")
+  dir.create(tmp_dir)
+  on.exit(unlink(tmp_dir, recursive = TRUE, force = TRUE), add = TRUE)
+  vcf <- file.path(tmp_dir, "formatcols.vcf.gz")
+  fasta <- file.path(tmp_dir, "ce.fa")
+  file.copy(system.file("extdata", "formatcols.vcf.gz", package = "Rduckhts"), vcf)
+  file.copy(system.file("extdata", "ce.fa", package = "Rduckhts"), fasta)
+  before <- sort(list.files(tmp_dir))
+
+  con <- rduckhts_connect()
+  on.exit(dbDisconnect(con, shutdown = TRUE), add = TRUE)
+  dbExecute(con, "SET enable_external_access = false")
+  expect_error(
+    dbGetQuery(con, sprintf("SELECT * FROM bcf_index('%s')", vcf)),
+    "bcf_index: writes files, which is disabled while enable_external_access is false"
+  )
+  expect_error(
+    dbGetQuery(con, sprintf("SELECT * FROM bgzip('%s')", fasta)),
+    "bgzip: writes files"
+  )
+  expect_equal(sort(list.files(tmp_dir)), before)
+}
+
+test_writers_respect_external_access()

@@ -243,6 +243,9 @@ static int bind_min_shift(duckdb_bind_info info, int *min_shift) {
 }
 
 static void bind_bam_index(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "bam_index")) {
+        return;
+    }
     duckdb_value path_val = duckdb_bind_get_parameter(info, 0);
     char *path = duckdb_get_varchar(path_val);
     char *index_path = NULL;
@@ -282,6 +285,9 @@ static void bind_bam_index(duckdb_bind_info info) {
 }
 
 static void bind_bcf_index(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "bcf_index")) {
+        return;
+    }
     duckdb_value path_val = duckdb_bind_get_parameter(info, 0);
     char *path = duckdb_get_varchar(path_val);
     char *index_path = NULL;
@@ -343,6 +349,9 @@ static int parse_tbx_preset(const char *preset, tbx_conf_t *conf) {
 }
 
 static void bind_tabix_index(duckdb_bind_info info) {
+    if (!duckhts_file_access_bind_writer(info, "tabix_index")) {
+        return;
+    }
     duckdb_value path_val = duckdb_bind_get_parameter(info, 0);
     char *path = duckdb_get_varchar(path_val);
     char *index_path = NULL;

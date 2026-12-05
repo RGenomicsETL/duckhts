@@ -2,6 +2,13 @@
 
 # duckhts 2.1.0
 
+- While `SET enable_external_access = false`, the functions that write files refuse
+  to bind on either `duckhts_file_system` route, with an error that names the
+  function, as DuckDB's `COPY ... TO` does: `bgzip`, `bgunzip`, `bam_index`,
+  `bcf_index`, `tabix_index`, `fasta_index`, `duckhts_mosdepth`,
+  `duckhts_samtools_idxstats`, `genbank_to_fasta`, and `bcftools_score` with
+  `log_path`. Their output is written outside DuckDB's file system, so
+  `allowed_directories` does not govern it.
 - Filter expressions (`include`, `exclude` of `bcftools_score`) follow bcftools 1.25
   `filter.c`, carried over from 1.23 with the DuckHTS changes kept: `!~` tests its
   pattern instead of passing every record, and MAF and MAC count each allele of a

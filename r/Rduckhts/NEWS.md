@@ -1,5 +1,9 @@
 # Rduckhts 2.1.0.0.1.1
 
+- With `SET enable_external_access = false` on the connection, the functions that
+  write files (`bgzip`, `bgunzip`, the index builders, `duckhts_mosdepth`,
+  `duckhts_samtools_idxstats`, `genbank_to_fasta`, and `bcftools_score` with
+  `log_path`) fail with an error that names the function instead of writing.
 - `include` and `exclude` expressions of `bcftools_score` follow bcftools 1.25: `!~`
   tests its pattern, and MAF and MAC count each allele of a multiallelic site.
   `bcftools_norm_row` and `duckhts_bcftools_norm` follow bcftools 1.25 `norm` for IUPAC

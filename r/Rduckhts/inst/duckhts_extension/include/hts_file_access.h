@@ -73,6 +73,15 @@ bool duckhts_file_access_scalar_init(duckdb_init_info info, const char *function
 void duckhts_file_access_destroy(duckhts_file_access_t *access);
 
 /*
+ * For a table function that writes files. They are written with htslib's or
+ * the C library's own file access on either route, so DuckDB's access policy
+ * cannot check each path; instead the function refuses to bind while
+ * enable_external_access is false, as DuckDB's own COPY ... TO does. On
+ * refusal sets the bind error, prefixed with function_name, and returns false.
+ */
+bool duckhts_file_access_bind_writer(duckdb_bind_info info, const char *function_name);
+
+/*
  * True when access reads through the DuckDB file system. A cache that keeps
  * htslib handles beyond one query may hold only handles for which this is
  * false: the others belong to the connection that opened them.
