@@ -59,7 +59,7 @@ mismatch_x <- 262
 reads <- character()
 mismatches <- character()
 for (k in 1:4) {
-  y <- 102 + (k - 1) * 9
+  y <- 122 + (k - 1) * 9
   x <- 128 + stats::runif(1, 0, 30)
   while (x < 362) {
     x1 <- min(x + stats::runif(1, 40, 80), 392)
@@ -85,11 +85,11 @@ duck <- function(cx, cy, r, label, size) {
 duck_x <- c(140, 252, 364)
 clauses <- c("SELECT", "JOIN", "GROUP")
 wires <- c(
-  sprintf('<path d="M%.1f 140 L%.1f 182" stroke="%s" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
+  sprintf('<path d="M%.1f 160 L%.1f 208" stroke="%s" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
           duck_x, duck_x, ink),
-  sprintf('<path d="M%.1f 266 L%.1f 312" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>',
+  sprintf('<path d="M%.1f 296 L%.1f 342" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>',
           duck_x, c(160, 260, 360), ink))
-ducks <- unlist(Map(duck, duck_x, 222, 38, clauses, c(13, 16, 13)))
+ducks <- unlist(Map(duck, duck_x, 252, 38, clauses, c(13, 16, 13)))
 
 # The track draws from its own stream so the reads above do not shift it.
 set.seed(20)
