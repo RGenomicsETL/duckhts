@@ -8,20 +8,20 @@
   </defs>
   <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="url(#bg)"/>
   <g fill="#b3a300">
-    <rect x="155.6" y="99.9" width="60.1" height="4.20" rx="2.10"/>
-    <rect x="221.1" y="99.9" width="47.0" height="4.20" rx="2.10"/>
-    <rect x="275.3" y="99.9" width="75.9" height="4.20" rx="2.10"/>
-    <rect x="359.7" y="99.9" width="34.4" height="4.20" rx="2.10"/>
-    <rect x="139.7" y="108.9" width="51.1" height="4.20" rx="2.10"/>
-    <rect x="197.8" y="108.9" width="75.1" height="4.20" rx="2.10"/>
-    <rect x="278.0" y="108.9" width="62.3" height="4.20" rx="2.10"/>
-    <rect x="345.4" y="108.9" width="48.7" height="4.20" rx="2.10"/>
-    <rect x="155.5" y="117.9" width="56.9" height="4.20" rx="2.10"/>
-    <rect x="225.1" y="117.9" width="56.0" height="4.20" rx="2.10"/>
-    <rect x="298.9" y="117.9" width="80.4" height="4.20" rx="2.10"/>
-    <rect x="127.9" y="126.9" width="69.3" height="4.20" rx="2.10"/>
-    <rect x="207.8" y="126.9" width="83.0" height="4.20" rx="2.10"/>
-    <rect x="299.7" y="126.9" width="71.4" height="4.20" rx="2.10"/>
+    <rect x="155.6" y="119.9" width="60.1" height="4.20" rx="2.10"/>
+    <rect x="221.1" y="119.9" width="47.0" height="4.20" rx="2.10"/>
+    <rect x="275.3" y="119.9" width="75.9" height="4.20" rx="2.10"/>
+    <rect x="359.7" y="119.9" width="34.4" height="4.20" rx="2.10"/>
+    <rect x="139.7" y="128.9" width="51.1" height="4.20" rx="2.10"/>
+    <rect x="197.8" y="128.9" width="75.1" height="4.20" rx="2.10"/>
+    <rect x="278.0" y="128.9" width="62.3" height="4.20" rx="2.10"/>
+    <rect x="345.4" y="128.9" width="48.7" height="4.20" rx="2.10"/>
+    <rect x="155.5" y="137.9" width="56.9" height="4.20" rx="2.10"/>
+    <rect x="225.1" y="137.9" width="56.0" height="4.20" rx="2.10"/>
+    <rect x="298.9" y="137.9" width="80.4" height="4.20" rx="2.10"/>
+    <rect x="127.9" y="146.9" width="69.3" height="4.20" rx="2.10"/>
+    <rect x="207.8" y="146.9" width="83.0" height="4.20" rx="2.10"/>
+    <rect x="299.7" y="146.9" width="71.4" height="4.20" rx="2.10"/>
     <rect x="59.0" y="403.1" width="1.9" height="1.90" rx="0.95"/>
     <rect x="61.5" y="403.5" width="1.0" height="1.00" rx="0.50"/>
     <rect x="63.0" y="403.1" width="1.9" height="1.90" rx="0.95"/>
@@ -430,24 +430,24 @@
     <rect x="249.0" y="421.0" width="84.0" height="6.00" rx="3.00"/>
     <rect x="343.0" y="429.0" width="116.0" height="6.00" rx="3.00"/>
   </g>
-  <rect x="259.5" y="99.5" width="5" height="5" rx="1" fill="#e8492a"/>
-  <rect x="259.5" y="117.5" width="5" height="5" rx="1" fill="#e8492a"/>
+  <rect x="259.5" y="119.5" width="5" height="5" rx="1" fill="#e8492a"/>
+  <rect x="259.5" y="137.5" width="5" height="5" rx="1" fill="#e8492a"/>
   <rect fill="#e8492a" x="173.0" y="413.0" width="66.0" height="6.00" rx="3.00"/>
-  <path d="M140.0 140 L140.0 182" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-  <path d="M252.0 140 L252.0 182" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-  <path d="M364.0 140 L364.0 182" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
-  <path d="M140.0 266 L160.0 312" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
-  <path d="M252.0 266 L260.0 312" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
-  <path d="M364.0 266 L360.0 312" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
-  <rect x="162.8" y="211.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
-  <circle cx="140.0" cy="222.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
-  <text x="138.5" y="226.7" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="13" font-weight="700" fill="#1b1f2a">SELECT</text>
-  <rect x="274.8" y="211.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
-  <circle cx="252.0" cy="222.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
-  <text x="250.5" y="227.8" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="16" font-weight="700" fill="#1b1f2a">JOIN</text>
-  <rect x="386.8" y="211.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
-  <circle cx="364.0" cy="222.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
-  <text x="362.5" y="226.7" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="13" font-weight="700" fill="#1b1f2a">GROUP</text>
+  <path d="M140.0 160 L140.0 208" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <path d="M252.0 160 L252.0 208" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <path d="M364.0 160 L364.0 208" stroke="#b3a300" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+  <path d="M140.0 296 L160.0 342" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
+  <path d="M252.0 296 L260.0 342" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
+  <path d="M364.0 296 L360.0 342" stroke="#b3a300" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>
+  <rect x="162.8" y="241.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
+  <circle cx="140.0" cy="252.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
+  <text x="138.5" y="256.7" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="13" font-weight="700" fill="#1b1f2a">SELECT</text>
+  <rect x="274.8" y="241.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
+  <circle cx="252.0" cy="252.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
+  <text x="250.5" y="257.8" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="16" font-weight="700" fill="#1b1f2a">JOIN</text>
+  <rect x="386.8" y="241.4" width="34.2" height="21.3" rx="10.6" fill="#ff8a1f"/>
+  <circle cx="364.0" cy="252.0" r="38.0" fill="#ffffff" stroke="#1b1f2a" stroke-width="4.9"/>
+  <text x="362.5" y="256.7" text-anchor="middle" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="13" font-weight="700" fill="#1b1f2a">GROUP</text>
   <text x="260" y="512" text-anchor="middle" fill="#1b1f2a" font-family="'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace" font-size="50" font-weight="700">duckhts</text>
   <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="none" stroke="#1b1f2a" stroke-width="12" stroke-linejoin="round"/>
 </svg>
