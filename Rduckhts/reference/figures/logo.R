@@ -1,48 +1,19 @@
 # Generate man/figures/logo.svg, the DuckHTS hex sticker.
 # Run from r/Rduckhts: Rscript man/figures/logo.R
 #
-# A duck drawn as a halftone of horizontal strokes, in the style of the DuckDB
-# 2.0 artwork: closely spaced rows in which a shade map sets the mark, from
-# sparse dots through thin lines to thick read-like capsules. Below it, a
-# coverage track in the same marks and a row of copy-number segments.
+# Three tracks, read downward, in the halftone strokes of the DuckDB 2.0
+# artwork. Sequencing reads, one column of them carrying a red mismatch. Three
+# ducks, the round-headed ducks of the Rducks sticker, each a SQL clause that
+# reads them. The result: a coverage track and a row of copy-number segments,
+# one segment in red.
 
-set.seed(20)
+set.seed(7)
 
 ink <- "#b3a300"
 dark <- "#1b1f2a"
 accent <- "#e8492a"
-
-inside_ellipse <- function(x, y, cx, cy, rx, ry) ((x - cx) / rx)^2 + ((y - cy) / ry)^2 <= 1
-inside_duck <- function(x, y) {
-  body <- inside_ellipse(x, y, 232, 272, 128, 56)
-  tail <- x >= 84 & x <= 180 & y <= 280 & y >= 196 + (x - 84) * 0.25 & y >= 300 - (x - 84) * 1.1
-  head <- inside_ellipse(x, y, 322, 162, 58, 56)
-  neck <- x >= 282 & x <= 352 & y >= 190 & y <= 236
-  beak <- x >= 366 & x <= 446 & abs(y - 166) <= (446 - x) * 0.24
-  body | tail | head | neck | beak
-}
-
-# Fraction of a ring of probes around (x, y) that falls outside the duck: near
-# its outline the shade rises, so the silhouette reads as a darker contour.
-edge_weight <- function(x, y, radius = 9) {
-  angles <- seq(0, 2 * pi, length.out = 13L)[-13L]
-  outside <- vapply(angles, function(a) {
-    !inside_duck(x + radius * cos(a), y + radius * sin(a))
-  }, logical(length(x)))
-  rowMeans(matrix(outside, nrow = length(x)))
-}
-
-# Shade in [0, 1]: a light body, a dark folded wing, a darker crown and nape,
-# the outline, and a little grain.
-shade <- function(x, y) {
-  wing <- exp(-(((x - 214) / 74)^2 + ((y - 262) / 24)^2))
-  wing_fold <- exp(-(((x - 168) / 40)^2 + ((y - 252) / 12)^2))
-  crown <- exp(-(((x - 300) / 34)^2 + ((y - 132) / 22)^2))
-  belly <- exp(-(((x - 250) / 90)^2 + ((y - 312) / 14)^2))
-  value <- 0.36 + 0.45 * wing + 0.25 * wing_fold + 0.45 * crown +
-    0.25 * belly + 0.85 * edge_weight(x, y) + stats::rnorm(length(x), sd = 0.06)
-  pmin(pmax(value, 0), 1)
-}
+bill <- "#ff8a1f"
+mono <- "'DejaVu Sans Mono', 'Menlo', 'Consolas', monospace"
 
 bead <- function(x, y, r) sprintf('<circle cx="%.1f" cy="%.1f" r="%.2f"/>', x, y, r)
 capsule <- function(x0, x1, y, h) {
@@ -81,14 +52,47 @@ halftone_row <- function(xs, y, s) {
 }
 
 step <- 2
-shapes <- character()
-for (y in seq(104, 330, by = 3.3)) {
-  xs <- seq(80, 450, by = step)
-  xs <- xs[inside_duck(xs, y)]
-  if (length(xs)) shapes <- c(shapes, halftone_row(xs, y, shade(xs, y)))
-}
-eye <- sprintf('<circle cx="336" cy="148" r="6.5" fill="%s"/>', dark)
 
+# Reads: staggered rows of capsules; the odd rows that cover the mismatch
+# column carry a red base there.
+mismatch_x <- 262
+reads <- character()
+mismatches <- character()
+for (k in 1:4) {
+  y <- 102 + (k - 1) * 9
+  x <- 128 + stats::runif(1, 0, 30)
+  while (x < 362) {
+    x1 <- min(x + stats::runif(1, 40, 80), 392)
+    reads <- c(reads, capsule(x, x1, y, 4.2))
+    if (k %% 2 == 1 && mismatch_x > x && mismatch_x < x1) {
+      mismatches <- c(mismatches, sprintf(
+        '<rect x="%.1f" y="%.1f" width="5" height="5" rx="1" fill="%s"/>',
+        mismatch_x - 2.5, y - 2.5, accent))
+    }
+    x <- x1 + stats::runif(1, 8, 22)
+  }
+}
+
+# Ducks: a round head with a bill, labelled with the clause it stands for.
+duck <- function(cx, cy, r, label, size) {
+  c(sprintf('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" rx="%.1f" fill="%s"/>',
+            cx + r * 0.6, cy - r * 0.28, r * 0.9, r * 0.56, r * 0.28, bill),
+    sprintf('<circle cx="%.1f" cy="%.1f" r="%.1f" fill="#ffffff" stroke="%s" stroke-width="%.1f"/>',
+            cx, cy, r, dark, max(4, r * 0.13)),
+    sprintf('<text x="%.1f" y="%.1f" text-anchor="middle" font-family="%s" font-size="%d" font-weight="700" fill="%s">%s</text>',
+            cx - r * 0.04, cy + size * 0.36, mono, size, dark, label))
+}
+duck_x <- c(140, 252, 364)
+clauses <- c("SELECT", "JOIN", "GROUP")
+wires <- c(
+  sprintf('<path d="M%.1f 140 L%.1f 182" stroke="%s" stroke-width="2.5" stroke-linecap="round" fill="none"/>',
+          duck_x, duck_x, ink),
+  sprintf('<path d="M%.1f 266 L%.1f 312" stroke="%s" stroke-width="2" stroke-linecap="round" stroke-dasharray="2 5" opacity="0.8" fill="none"/>',
+          duck_x, c(160, 260, 360), ink))
+ducks <- unlist(Map(duck, duck_x, 222, 38, clauses, c(13, 16, 13)))
+
+# The track draws from its own stream so the reads above do not shift it.
+set.seed(20)
 # Coverage track: per column a stack of rows whose height follows depth, the
 # top rows lighter, drawn with the same marks.
 depth_at <- function(x) {
@@ -111,7 +115,9 @@ segments <- c(
   capsule(346, 456, 432, 6)
 )
 segment_accent <- sub("<rect ", sprintf('<rect fill="%s" ', accent), segments[[2L]])
+segment_accent <- sub("<rect ", sprintf('<rect fill="%s" ', accent), segments[[2L]])
 
+hexagon <- "260,6 514,153 514,447 260,594 6,447 6,153"
 svg <- c(
   '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 600" width="520" height="600" role="img" aria-labelledby="title">',
   '  <title id="title">duckhts</title>',
@@ -121,14 +127,13 @@ svg <- c(
   '      <stop offset="1" stop-color="#fff7a8"/>',
   '    </linearGradient>',
   '  </defs>',
-  '  <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="url(#bg)"/>',
+  sprintf('  <polygon points="%s" fill="url(#bg)"/>', hexagon),
   sprintf('  <g fill="%s">', ink),
-  paste0("    ", c(shapes, track, segments[-2L])),
+  paste0("    ", c(reads, track, segments[-2L])),
   '  </g>',
-  paste0("  ", segment_accent),
-  paste0("  ", eye),
-  sprintf('  <text x="260" y="512" text-anchor="middle" fill="%s" font-family="\'DejaVu Sans Mono\', \'Menlo\', \'Consolas\', monospace" font-size="50" font-weight="700">duckhts</text>', dark),
-  sprintf('  <polygon points="260,6 514,153 514,447 260,594 6,447 6,153" fill="none" stroke="%s" stroke-width="12" stroke-linejoin="round"/>', dark),
+  paste0("  ", c(mismatches, segment_accent, wires, ducks)),
+  sprintf('  <text x="260" y="512" text-anchor="middle" fill="%s" font-family="%s" font-size="50" font-weight="700">duckhts</text>', dark, mono),
+  sprintf('  <polygon points="%s" fill="none" stroke="%s" stroke-width="12" stroke-linejoin="round"/>', hexagon, dark),
   '</svg>'
 )
 writeLines(svg, "man/figures/logo.svg")
