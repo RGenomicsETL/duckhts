@@ -2344,7 +2344,7 @@ The struct retains sample, panel and frequency identities, method and numerical 
 
 ### Limits
 
-A+B depth must not exceed 1,000,000. Distinct measured depths are certified once per call; max_threshold_work bounds their cumulative exact recurrence and continued-fraction steps and is at most 100,000,000. Exhaustion errors without publishing a partial result. sample_id, assembly and panel region are each limited to 1,024 bytes. Input order and parallel aggregate reduction order do not change the estimate.
+A+B depth must not exceed 1,000,000. Distinct measured depths are certified once per call; max_threshold_work bounds their cumulative exact recurrence and continued-fraction steps and is at most 100,000,000. The step count for one depth depends on the precision of the C long double type (depth 200 takes 213 steps on x86-64 and 251 on aarch64), so a budget set close to a workload may pass on one platform and fail on another; the certified thresholds are the same. Exhaustion errors without publishing a partial result. sample_id, assembly and panel region are each limited to 1,024 bytes. Input order and parallel aggregate reduction order do not change the estimate.
 
 ### Compatibility
 

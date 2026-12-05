@@ -203,23 +203,38 @@ WHERE contamination.receiver_id = 'U';
 U	1	1
 
 # One query-scoped certification is shared across sample groups and matched
-# profile construction. A one-step budget cannot certify depth 200; the error
-# is independent of DuckDB worker partitioning.
+# profile construction; the error is independent of DuckDB worker
+# partitioning. Work units count certification steps, and the step count for
+# a large depth depends on long double precision (depth 200 takes 213 steps on
+# x86-64 and 251 on aarch64). Depths 6 and 9 take 25 and 44 steps on every
+# platform, so the budget of 60 below admits either depth alone but not both.
+statement ok
+CREATE TEMP TABLE contam_budget_evidence AS
+SELECT * FROM contam_evidence WHERE sample_id IN ('L', 'U')
+UNION ALL
+SELECT * REPLACE ('K' AS sample_id, 9 * (site_index = 0)::UBIGINT AS a,
+                  9 * (site_index = 1)::UBIGINT AS b)
+FROM contam_evidence WHERE sample_id = 'L';
+
 statement ok
 CREATE TEMP VIEW contam_budget_depth6_evidence AS
-SELECT * FROM contam_evidence WHERE sample_id = 'L';
+SELECT * FROM contam_budget_evidence WHERE sample_id = 'L';
+
+statement ok
+CREATE TEMP VIEW contam_budget_depth9_evidence AS
+SELECT * FROM contam_budget_evidence WHERE sample_id = 'K';
 
 statement ok
 CREATE TEMP TABLE contam_budget_depth6_pairs AS
 SELECT * FROM (VALUES ('L', 'U')) p(receiver_id, anchor_id);
 
 statement ok
-CREATE TEMP TABLE contam_budget_depth200_pairs AS
-SELECT * FROM (VALUES ('R', 'H')) p(receiver_id, anchor_id);
+CREATE TEMP TABLE contam_budget_depth9_pairs AS
+SELECT * FROM (VALUES ('K', 'U')) p(receiver_id, anchor_id);
 
 statement ok
 CREATE TEMP TABLE contam_budget_both_pairs AS
-SELECT * FROM (VALUES ('L', 'R')) p(receiver_id, anchor_id);
+SELECT * FROM (VALUES ('L', 'K')) p(receiver_id, anchor_id);
 
 # Each distinct depth fits the same budget alone. Preparing both depths in one
 # query exhausts one cumulative budget rather than resetting it per sample.
@@ -230,26 +245,26 @@ SELECT contamination.status, contamination.observed_sites,
 FROM duckhts_somalier_charr(
   'contam_budget_depth6_evidence', 'contam_panel', 'contam_frequency',
   min_depth := 7, hom_minor_rate := 0.1, hom_tail_alpha := 0.001,
-  max_threshold_work := 220, max_sites := 2);
+  max_threshold_work := 60, max_sites := 2);
 ----
-no_evidence	2	0	220	2
+no_evidence	2	0	60	2
 
 query TIIII
 SELECT contamination.status, contamination.observed_sites,
        contamination.unavailable_sites, contamination.max_threshold_work,
        contamination.max_sites
 FROM duckhts_somalier_charr(
-  'contam_one_evidence', 'contam_one_panel', 'contam_one_frequency',
+  'contam_budget_depth9_evidence', 'contam_panel', 'contam_frequency',
   min_depth := 7, hom_minor_rate := 0.1, hom_tail_alpha := 0.001,
-  max_threshold_work := 220, max_sites := 1);
+  max_threshold_work := 60, max_sites := 2);
 ----
-ok	1	0	220	1
+ok	2	0	60	2
 
 statement error
 SELECT * FROM duckhts_somalier_charr(
-  'contam_charr_evidence', 'contam_panel', 'contam_frequency',
+  'contam_budget_evidence', 'contam_panel', 'contam_frequency',
   min_depth := 7, hom_minor_rate := 0.1, hom_tail_alpha := 0.001,
-  max_threshold_work := 220, max_sites := 2);
+  max_threshold_work := 60, max_sites := 2);
 ----
 binomial threshold certification exceeded max_threshold_work
 
@@ -259,11 +274,11 @@ SELECT contamination.status, contamination.observed_sites,
        contamination.anchor_unavailable_sites,
        contamination.max_threshold_work, contamination.max_sites
 FROM duckhts_somalier_matched_contamination(
-  'contam_evidence', 'contam_panel', 'contam_match_frequency',
+  'contam_budget_evidence', 'contam_panel', 'contam_match_frequency',
   'contam_budget_depth6_pairs', min_depth := 7, hom_minor_rate := 0.1,
-  hom_tail_alpha := 0.001, max_threshold_work := 220, max_sites := 2);
+  hom_tail_alpha := 0.001, max_threshold_work := 60, max_sites := 2);
 ----
-no_evidence	2	0	2	220	2
+no_evidence	2	0	2	60	2
 
 query TIIIII
 SELECT contamination.status, contamination.observed_sites,
@@ -271,17 +286,17 @@ SELECT contamination.status, contamination.observed_sites,
        contamination.anchor_unavailable_sites,
        contamination.max_threshold_work, contamination.max_sites
 FROM duckhts_somalier_matched_contamination(
-  'contam_evidence', 'contam_panel', 'contam_match_frequency',
-  'contam_budget_depth200_pairs', min_depth := 7, hom_minor_rate := 0.1,
-  hom_tail_alpha := 0.001, max_threshold_work := 220, max_sites := 2);
+  'contam_budget_evidence', 'contam_panel', 'contam_match_frequency',
+  'contam_budget_depth9_pairs', min_depth := 7, hom_minor_rate := 0.1,
+  hom_tail_alpha := 0.001, max_threshold_work := 60, max_sites := 2);
 ----
-ok	2	0	0	220	2
+no_evidence	2	0	2	60	2
 
 statement error
 SELECT * FROM duckhts_somalier_matched_contamination(
-  'contam_evidence', 'contam_panel', 'contam_match_frequency',
+  'contam_budget_evidence', 'contam_panel', 'contam_match_frequency',
   'contam_budget_both_pairs', min_depth := 7, hom_minor_rate := 0.1,
-  hom_tail_alpha := 0.001, max_threshold_work := 220, max_sites := 2);
+  hom_tail_alpha := 0.001, max_threshold_work := 60, max_sites := 2);
 ----
 binomial threshold certification exceeded max_threshold_work
 
