@@ -1,3 +1,11 @@
+# Rduckhts 2.1.0.0.1.2
+
+- On CRAN, seven long-running test files (`test_bcf.R`, `test_mosdepth.R`,
+  `test_count_mixture_lowpass.R`, `test_somalier_find_sites.R`,
+  `test_somalier_extraction.R`, `test_ancestry_contracts.R`,
+  `test_liftover_stress.R`) exit early so the check stays under ten minutes. They
+  run when `NOT_CRAN=true` or `TT_AT_HOME=TRUE`.
+
 # Rduckhts 2.1.0.0.1.1
 
 - With `SET enable_external_access = false` on the connection, the functions that

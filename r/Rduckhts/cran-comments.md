@@ -1,3 +1,7 @@
+Resubmission of 2.1.0.0.1.1, which the incoming pre-test flagged for an overall check
+time of 11 minutes on r-devel-windows-x86_64. Seven long-running test files now exit
+early on CRAN; they still run in our CI. Local tests take about 44% less time.
+
 This release bundles htslib 1.25, which fixes seven published security advisories in
 the bundled code: use-after-free and double free on file close and CRAM
 out-of-memory paths, out-of-bounds index reads, and an uninitialised pointer free
