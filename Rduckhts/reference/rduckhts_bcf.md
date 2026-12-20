@@ -22,6 +22,7 @@ rduckhts_bcf(
   samples = NULL,
   regions_var = NULL,
   include_file_offset = FALSE,
+  include_raw_record = FALSE,
   duplicate_names = "error"
 )
 ```
@@ -115,6 +116,14 @@ rduckhts_bcf(
   ordering by it restores file order, also among records at one
   position. Input that is not BGZF-compressed gives \`NA\`. The default
   keeps the existing schema.
+
+- include_raw_record:
+
+  Logical. If \`TRUE\`, add a \`RAW_RECORD\` \`BLOB\` column after
+  \`FILTER\` (or \`FILE_OFFSET\` when enabled) carrying the verbatim
+  htslib BCF record payload and header fingerprint for lossless
+  passthrough and selective patching via \`COPY ... TO (FORMAT
+  vcf\|bcf)\`. The default keeps the existing schema.
 
 - duplicate_names:
 

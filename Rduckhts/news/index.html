@@ -7,7 +7,7 @@
 
     <a class="navbar-brand me-2" href="../index.html">Rduckhts</a>
 
-    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0.0.1.1</small>
+    <small class="nav-text text-muted me-auto" data-bs-toggle="tooltip" data-bs-placement="bottom" title="">2.1.0.9000.0.1.1</small>
 
 
     <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbar" aria-controls="navbar" aria-expanded="false" aria-label="Toggle navigation">
@@ -19,6 +19,7 @@
 <li class="nav-item dropdown">
   <button class="nav-link dropdown-toggle" type="button" id="dropdown-articles" data-bs-toggle="dropdown" aria-expanded="false" aria-haspopup="true">Articles</button>
   <ul class="dropdown-menu" aria-labelledby="dropdown-articles"><li><a class="dropdown-item" href="../articles/browser.html">Browser and webR</a></li>
+    <li><a class="dropdown-item" href="../articles/vcf_expressions.html">Variant expressions and VCF/BCF export in SQL</a></li>
     <li><a class="dropdown-item" href="../articles/workflows.html">Worked examples</a></li>
   </ul></li>
 <li class="active nav-item"><a class="nav-link" href="../news/index.html">Changelog</a></li>
@@ -37,6 +38,15 @@
       <small>Source: <a href="https://github.com/RGenomicsETL/duckhts/blob/main/NEWS.md" class="external-link"><code>NEWS.md</code></a></small>
     </div>
 
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.1.0.9000.0.1.1" id="rduckhts-2109000011-220-preview">Rduckhts 2.1.0.9000.0.1.1 (2.2.0 preview)<a class="anchor" aria-label="anchor" href="#rduckhts-2109000011-220-preview"></a></h2>
+<ul><li>Added native <code>COPY ... TO '&lt;path&gt;' (FORMAT vcf)</code> and <code>(FORMAT bcf)</code> writers in the bundled extension and an opt-in <code>include_raw_record = FALSE</code> argument on <code><a href="../reference/rduckhts_bcf.html">rduckhts_bcf()</a></code> (exposing <code>RAW_RECORD BLOB</code>). Supports lossless record passthrough with optional <code>patch STRUCT(pos, id, ref, alt, qual, filter, info)</code> updates via <code>HEADER_FROM</code> / <code>SAMPLES</code> / <code>ADD_HEADER</code>, direct 4/7/8-column sites/INFO export, BGZF or uncompressed output (<code>COMPRESSION</code>, <code>THREADS</code>), <code>ALLOW_OVERWRITE</code>, atomic staged publishing, <code>/dev/stdout</code> streaming, and <code>enable_external_access = false</code> enforcement.</li>
+<li>Added a worked-examples article (<code>vignettes/articles/vcf_expressions.Rmd</code>) showing <code>CREATE MACRO</code> preludes, DuckDB <code>lambda</code> predicates over <code>read_geno()</code> and <code>VEP_*</code> columns, and native <code>COPY ... (FORMAT vcf|bcf)</code> export.</li>
+</ul></div>
+    <div class="section level2">
+<h2 class="pkg-version" data-toc-text="2.1.0.0.1.2" id="rduckhts-210012">Rduckhts 2.1.0.0.1.2<a class="anchor" aria-label="anchor" href="#rduckhts-210012"></a></h2><p class="text-muted">CRAN release: 2026-12-07</p>
+<ul><li>On CRAN, seven long-running test files (<code>test_bcf.R</code>, <code>test_mosdepth.R</code>, <code>test_count_mixture_lowpass.R</code>, <code>test_somalier_find_sites.R</code>, <code>test_somalier_extraction.R</code>, <code>test_ancestry_contracts.R</code>, <code>test_liftover_stress.R</code>) exit early so the check stays under ten minutes. They run when <code>NOT_CRAN=true</code> or <code>TT_AT_HOME=TRUE</code>.</li>
+</ul></div>
     <div class="section level2">
 <h2 class="pkg-version" data-toc-text="2.1.0.0.1.1" id="rduckhts-210011">Rduckhts 2.1.0.0.1.1<a class="anchor" aria-label="anchor" href="#rduckhts-210011"></a></h2>
 <ul><li><p>With <code>SET enable_external_access = false</code> on the connection, the functions that write files (<code>bgzip</code>, <code>bgunzip</code>, the index builders, <code>duckhts_mosdepth</code>, <code>duckhts_samtools_idxstats</code>, <code>genbank_to_fasta</code>, and <code>bcftools_score</code> with <code>log_path</code>) fail with an error that names the function instead of writing.</p></li>

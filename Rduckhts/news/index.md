@@ -1,5 +1,34 @@
 # Changelog
 
+## Rduckhts 2.1.0.9000.0.1.1 (2.2.0 preview)
+
+- Added native `COPY ... TO '<path>' (FORMAT vcf)` and `(FORMAT bcf)`
+  writers in the bundled extension and an opt-in
+  `include_raw_record = FALSE` argument on
+  [`rduckhts_bcf()`](https://rgenomicsetl.github.io/duckhts/Rduckhts/reference/rduckhts_bcf.md)
+  (exposing `RAW_RECORD BLOB`). Supports lossless record passthrough
+  with optional `patch STRUCT(pos, id, ref, alt, qual, filter, info)`
+  updates via `HEADER_FROM` / `SAMPLES` / `ADD_HEADER`, direct
+  4/7/8-column sites/INFO export, BGZF or uncompressed output
+  (`COMPRESSION`, `THREADS`), `ALLOW_OVERWRITE`, atomic staged
+  publishing, `/dev/stdout` streaming, and
+  `enable_external_access = false` enforcement.
+- Added a worked-examples article
+  (`vignettes/articles/vcf_expressions.Rmd`) showing `CREATE MACRO`
+  preludes, DuckDB `lambda` predicates over `read_geno()` and `VEP_*`
+  columns, and native `COPY ... (FORMAT vcf|bcf)` export.
+
+## Rduckhts 2.1.0.0.1.2
+
+CRAN release: 2026-12-07
+
+- On CRAN, seven long-running test files (`test_bcf.R`,
+  `test_mosdepth.R`, `test_count_mixture_lowpass.R`,
+  `test_somalier_find_sites.R`, `test_somalier_extraction.R`,
+  `test_ancestry_contracts.R`, `test_liftover_stress.R`) exit early so
+  the check stays under ten minutes. They run when `NOT_CRAN=true` or
+  `TT_AT_HOME=TRUE`.
+
 ## Rduckhts 2.1.0.0.1.1
 
 - With `SET enable_external_access = false` on the connection, the
