@@ -204,7 +204,7 @@ invisible(dbExecute(con, sprintf("
       '##INFO=<ID=LOWQ_FLAG,Number=0,Type=Flag,Description=\"Tagged in SQL\">'
     ]
   )
-", dbQuoteString(con, bcf_path), dbQuoteString(con, out_bcf), dbQuoteString(con, bcf_path)))
+", dbQuoteString(con, bcf_path), dbQuoteString(con, out_bcf), dbQuoteString(con, bcf_path))))
 
 dbGetQuery(con, sprintf("
   SELECT CHROM, POS, ID, round(QUAL, 2) AS QUAL, FILTER, INFO_LOWQ_FLAG, FORMAT_GT_A, FORMAT_GT_B
@@ -221,7 +221,7 @@ invisible(dbExecute(con, sprintf("
     FORMAT vcf,
     HEADER_FROM %s
   )
-", dbQuoteString(con, vep_path), dbQuoteString(con, out_vcf_gz), dbQuoteString(con, vep_path)))
+", dbQuoteString(con, vep_path), dbQuoteString(con, out_vcf_gz), dbQuoteString(con, vep_path))))
 
 dbGetQuery(con, sprintf("SELECT count(*) AS n_written FROM read_bcf(%s)", dbQuoteString(con, out_vcf_gz)))
 ```
@@ -249,7 +249,7 @@ invisible(dbExecute(con, sprintf("
       '##INFO=<ID=REVIEW,Number=0,Type=Flag,Description=\"Flagged in SQL\">'
     ]
   )
-", dbQuoteString(con, out_sites)))
+", dbQuoteString(con, out_sites))))
 
 cat(readLines(out_sites), sep = "\n")
 unlink(c(out_bcf, out_vcf_gz, out_sites))
