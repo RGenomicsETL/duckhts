@@ -183,6 +183,43 @@ bool duckhts_file_access_bind_writer(duckdb_bind_info info, const char *function
     return allowed;
 }
 
+bool duckhts_file_access_bind_copy(duckdb_copy_function_bind_info info, const char *function_name,
+                                   duckhts_file_access_t **access) {
+    char problem[160];
+    char message[256];
+    *access = NULL;
+    duckdb_client_context context = duckdb_copy_function_bind_get_client_context(info);
+    if (!context) {
+        snprintf(message, sizeof(message), "%s: DuckDB provided no client context", function_name);
+        duckdb_copy_function_bind_set_error(info, message);
+        return false;
+    }
+    duckdb_value setting = duckdb_client_context_get_config_option(context, "enable_external_access", NULL);
+    if (!setting || duckdb_is_null_value(setting)) {
+        if (setting) duckdb_destroy_value(&setting);
+        duckdb_destroy_client_context(&context);
+        snprintf(message, sizeof(message), "%s: could not read enable_external_access", function_name);
+        duckdb_copy_function_bind_set_error(info, message);
+        return false;
+    }
+    const bool allowed = duckdb_get_bool(setting);
+    duckdb_destroy_value(&setting);
+    if (!allowed) {
+        duckdb_destroy_client_context(&context);
+        snprintf(message, sizeof(message),
+                 "%s: writes files, which is disabled while enable_external_access is false", function_name);
+        duckdb_copy_function_bind_set_error(info, message);
+        return false;
+    }
+    *access = capture(context, problem, sizeof(problem));
+    if (!*access) {
+        snprintf(message, sizeof(message), "%s: %s", function_name, problem);
+        duckdb_copy_function_bind_set_error(info, message);
+        return false;
+    }
+    return true;
+}
+
 void duckhts_file_access_destroy(duckhts_file_access_t *access) {
     if (!access) {
         return;

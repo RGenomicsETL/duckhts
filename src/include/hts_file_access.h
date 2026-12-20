@@ -82,6 +82,15 @@ void duckhts_file_access_destroy(duckhts_file_access_t *access);
 bool duckhts_file_access_bind_writer(duckdb_bind_info info, const char *function_name);
 
 /*
+ * For a COPY ... TO function: refuses to bind while enable_external_access is
+ * false, and captures the connection's file access for reading template headers
+ * (HEADER_FROM) through the configured file system. On failure sets the copy
+ * bind error prefixed with function_name, leaves *access NULL, and returns false.
+ */
+bool duckhts_file_access_bind_copy(duckdb_copy_function_bind_info info, const char *function_name,
+                                   duckhts_file_access_t **access);
+
+/*
  * True when access reads through the DuckDB file system. A cache that keeps
  * htslib handles beyond one query may hold only handles for which this is
  * false: the others belong to the connection that opened them.

@@ -7,6 +7,7 @@ src/simd/duckhts_simd_avx512.c|simd/duckhts_simd_avx512.c
 src/simd/duckhts_simd_neon.c|simd/duckhts_simd_neon.c
 src/simd/duckhts_simd_wasm_simd128.c|simd/duckhts_simd_wasm_simd128.c
 src/bcf_reader.c|bcf_reader.c
+src/bcf_copy.c|bcf_copy.c
 src/bcf_field_vector.c|bcf_field_vector.c
 src/bcf_filter_vector.c|bcf_filter_vector.c
 src/bcf_format.c|bcf_format.c

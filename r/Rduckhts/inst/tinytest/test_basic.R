@@ -73,6 +73,7 @@ expect_identical(
     "samples",
     "regions_var",
     "include_file_offset", # opt-in FILE_OFFSET column of read_bcf()
+    "include_raw_record", # opt-in RAW_RECORD BLOB column of read_bcf()
     "duplicate_names"
   )
 )
@@ -618,6 +619,18 @@ local({
   kinds <- c(scalar_macro = "macro", table_macro = "table_macro")
   for (i in seq_len(nrow(catalog))) {
     entry <- catalog[i, ]
+    if (entry$kind == "copy") {
+      # DuckDB's duckdb_functions() does not list COPY formats; verify the format
+      # binds cleanly via EXPLAIN COPY on a minimal valid sites projection.
+      tmp_copy <- tempfile(fileext = paste0(".", entry$name))
+      plan <- DBI::dbGetQuery(con, sprintf(
+        "EXPLAIN COPY (SELECT 'chr1', 1::BIGINT, 'A', ['G']) TO %s (FORMAT %s)",
+        DBI::dbQuoteString(con, tmp_copy),
+        entry$name
+      ))
+      expect_true(nrow(plan) > 0L, info = paste("COPY FORMAT", entry$name))
+      next
+    }
     kind <- if (entry$kind %in% names(kinds)) kinds[[entry$kind]] else entry$kind
     found <- registered[
       registered$function_name == entry$name & registered$function_type == kind,

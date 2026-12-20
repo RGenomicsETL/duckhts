@@ -383,7 +383,7 @@ Read VCF/BCF with header-typed INFO/FORMAT, typed CSQ/ANN/BCSQ annotations, samp
 Signature:
 
 ```sql
-read_bcf(path, region := NULL, index_path := NULL, tidy_format := FALSE, additional_csq_column_types := NULL, scan_mode := 'auto', decompression_threads := 0, decode_error_policy := 'null', samples := NULL, regions := NULL, include_file_offset := FALSE, duplicate_names := 'error')
+read_bcf(path, region := NULL, index_path := NULL, tidy_format := FALSE, additional_csq_column_types := NULL, scan_mode := 'auto', decompression_threads := 0, decode_error_policy := 'null', samples := NULL, regions := NULL, include_file_offset := FALSE, include_raw_record := FALSE, duplicate_names := 'error')
 ```
 
 Returns:
@@ -427,6 +427,10 @@ scan_mode='sequential' streams without loading an index. auto streams if no usab
 ### Offsets
 
 include_file_offset := TRUE adds FILE_OFFSET UBIGINT after FILTER: the BGZF virtual position immediately after each record, not its start, as in read_bam. Sequential, indexed, parallel, region and typed-region scans of one unchanged file give a record the same value, and it increases strictly in file order, so ORDER BY FILE_OFFSET restores file order, also among records at one position. Tidy rows of a record share it. BGZF input includes BCF written by bcftools -Ou, which is level-0 BGZF. Uncompressed VCF, plain gzip VCF and a BCF stream without BGZF blocks return NULL. Values are not comparable across files.
+
+### Raw records
+
+include_raw_record := TRUE adds RAW_RECORD BLOB after FILTER (or FILE_OFFSET when enabled). Each blob carries the htslib-packed BCF record bytes and an FNV-1a fingerprint of the effective source header dictionary (contigs, ID dictionary, and selected samples), enabling lossless record passthrough and selective field patching in COPY ... TO (FORMAT vcf|bcf) without re-encoding FORMAT/GT blocks. Encoded only when RAW_RECORD is projected. FALSE preserves the default output schema.
 
 ### Threads
 
@@ -5348,4 +5352,96 @@ BOOLEAN
 
 ```sql
 SELECT is_supplementary(2048);
+```
+
+## vcf
+
+Write SQL query results as VCF or BGZF-compressed VCF.GZ via htslib, supporting lossless RAW_RECORD passthrough with optional patch STRUCTs and direct sites/INFO export.
+
+Signature:
+
+```sql
+COPY (<query>) TO '<path>' (FORMAT vcf [, HEADER_FROM '<path>'] [, SAMPLES '<expr>'] [, ADD_HEADER '<line>' | ['<line>', ...]] [, COMPRESSION 'auto'|'bgzf'|'uncompressed'] [, THREADS <n>] [, ALLOW_OVERWRITE TRUE|FALSE])
+```
+
+Returns:
+
+```
+VCF/VCF.GZ file or stdout stream
+```
+
+### Input modes
+
+Two input projections are supported and validated at bind time. Mode 1 (record passthrough): 1 column (RAW_RECORD BLOB) or 2 columns (RAW_RECORD BLOB, patch STRUCT(...)) from read_bcf(..., include_raw_record := TRUE). Requires HEADER_FROM pointing to a VCF/BCF whose effective header dictionary (after any SAMPLES selector) matches the RAW_RECORD fingerprint; INFO and sample FORMAT/GT payloads pass through losslessly. Supported patch STRUCT fields (case-insensitive) are pos (1-based integer), id (VARCHAR), ref (VARCHAR), alt (VARCHAR or VARCHAR[]), qual (numeric, DECIMAL, VARCHAR, or NULL to clear), filter (VARCHAR, VARCHAR[], or NULL to clear), and info (STRUCT of header-declared INFO tags: BOOLEAN for Flag, integer/float/DECIMAL/VARCHAR or lists thereof, NULL to remove the tag). A NULL patch STRUCT row leaves that record unmodified. Mode 2 (direct SQL sites/INFO): 4 columns (CHROM, POS, REF, ALT), 7 columns (CHROM, POS, ID, REF, ALT, QUAL, FILTER), or 8 columns (CHROM, POS, ID, REF, ALT, QUAL, FILTER, INFO where INFO is raw VARCHAR 'K=V;FLAG' or a typed STRUCT). HEADER_FROM is optional in Mode 2; any sample columns in HEADER_FROM are stripped so the output header matches the sites-only records.
+
+### Options
+
+HEADER_FROM (alias HEADER_VCF) supplies the template VCF/BCF header. SAMPLES applies an htslib sample selector to HEADER_FROM in Mode 1 so its fingerprint matches read_bcf(..., samples := ...). ADD_HEADER accepts one '##...' header line or a list of '##...' lines appended to the output header before writing records. COMPRESSION selects 'auto' (default: BGZF for .gz/.bgz paths, uncompressed VCF otherwise), 'bgzf' (aliases 'gzip', 'compressed'), or 'uncompressed' (alias 'none'). THREADS sets htslib BGZF compression worker threads (0..256, default 0). ALLOW_OVERWRITE defaults to TRUE (matching DuckDB COPY); FALSE refuses to clobber an existing file. Writing to '-' or '/dev/stdout' streams directly to standard output.
+
+### Ordering and atomicity
+
+Records are written in the order DuckDB delivers them; add ORDER BY FILE_OFFSET when preserving input file order from parallel scans. File outputs are staged through a temporary sibling file and published atomically on finalize; failures remove the temporary file without modifying an existing destination. Undeclared FILTER or INFO tags error unless declared in HEADER_FROM or ADD_HEADER.
+
+### File access
+
+HEADER_FROM follows SET duckhts_file_system and SET duckhts_remote_block_size; output files are written directly via htslib. While SET enable_external_access = false, COPY FORMAT vcf refuses to run (both DuckDB's COPY gate and DuckHTS's bind check reject external file access).
+
+### Examples
+
+```sql
+COPY (SELECT RAW_RECORD FROM read_bcf('formatcols.vcf.gz', include_raw_record := TRUE) WHERE QUAL >= 30) TO 'filtered.vcf.gz' (FORMAT vcf, HEADER_FROM 'formatcols.vcf.gz');
+```
+
+```sql
+COPY (SELECT RAW_RECORD, CASE WHEN QUAL < 1000 THEN {'filter': 'LowQual', 'info': {'REVIEW': TRUE}} ELSE NULL END FROM read_bcf('trio.vcf.gz', include_raw_record := TRUE)) TO 'tagged.vcf.gz' (FORMAT vcf, HEADER_FROM 'trio.vcf.gz', ADD_HEADER ['##FILTER=<ID=LowQual,Description="QUAL < 1000">', '##INFO=<ID=REVIEW,Number=0,Type=Flag,Description="Flagged in SQL">']);
+```
+
+```sql
+COPY (SELECT CHROM, POS, ID, REF, ALT, QUAL, FILTER FROM read_bcf('vcf_file.bcf') LIMIT 10) TO '/dev/stdout' (FORMAT vcf, HEADER_FROM 'vcf_file.bcf');
+```
+
+## bcf
+
+Write SQL query results as binary BCF (BGZF-compressed by default or uncompressed) via htslib, supporting lossless RAW_RECORD passthrough with optional patch STRUCTs and direct sites/INFO export.
+
+Signature:
+
+```sql
+COPY (<query>) TO '<path>' (FORMAT bcf [, HEADER_FROM '<path>'] [, SAMPLES '<expr>'] [, ADD_HEADER '<line>' | ['<line>', ...]] [, COMPRESSION 'auto'|'bgzf'|'uncompressed'] [, THREADS <n>] [, ALLOW_OVERWRITE TRUE|FALSE])
+```
+
+Returns:
+
+```
+BCF file or stdout stream
+```
+
+### Input modes
+
+Two input projections are supported and validated at bind time. Mode 1 (record passthrough): 1 column (RAW_RECORD BLOB) or 2 columns (RAW_RECORD BLOB, patch STRUCT(...)) from read_bcf(..., include_raw_record := TRUE). Requires HEADER_FROM pointing to a VCF/BCF whose effective header dictionary (after any SAMPLES selector) matches the RAW_RECORD fingerprint; INFO and sample FORMAT/GT payloads pass through losslessly. Supported patch STRUCT fields (case-insensitive) are pos (1-based integer), id (VARCHAR), ref (VARCHAR), alt (VARCHAR or VARCHAR[]), qual (numeric, DECIMAL, VARCHAR, or NULL to clear), filter (VARCHAR, VARCHAR[], or NULL to clear), and info (STRUCT of header-declared INFO tags: BOOLEAN for Flag, integer/float/DECIMAL/VARCHAR or lists thereof, NULL to remove the tag). A NULL patch STRUCT row leaves that record unmodified. Mode 2 (direct SQL sites/INFO): 4 columns (CHROM, POS, REF, ALT), 7 columns (CHROM, POS, ID, REF, ALT, QUAL, FILTER), or 8 columns (CHROM, POS, ID, REF, ALT, QUAL, FILTER, INFO where INFO is raw VARCHAR 'K=V;FLAG' or a typed STRUCT). HEADER_FROM is optional in Mode 2; any sample columns in HEADER_FROM are stripped so the output header matches the sites-only records.
+
+### Options
+
+HEADER_FROM (alias HEADER_VCF) supplies the template VCF/BCF header. SAMPLES applies an htslib sample selector to HEADER_FROM in Mode 1 so its fingerprint matches read_bcf(..., samples := ...). ADD_HEADER accepts one '##...' header line or a list of '##...' lines appended to the output header before writing records. COMPRESSION selects 'auto' (default: BGZF for .gz/.bgz paths, uncompressed VCF otherwise), 'bgzf' (aliases 'gzip', 'compressed'), or 'uncompressed' (alias 'none'). THREADS sets htslib BGZF compression worker threads (0..256, default 0). ALLOW_OVERWRITE defaults to TRUE (matching DuckDB COPY); FALSE refuses to clobber an existing file. Writing to '-' or '/dev/stdout' streams directly to standard output.
+
+### Ordering and atomicity
+
+Records are written in the order DuckDB delivers them; add ORDER BY FILE_OFFSET when preserving input file order from parallel scans. File outputs are staged through a temporary sibling file and published atomically on finalize; failures remove the temporary file without modifying an existing destination. Undeclared FILTER or INFO tags error unless declared in HEADER_FROM or ADD_HEADER.
+
+### File access
+
+HEADER_FROM follows SET duckhts_file_system and SET duckhts_remote_block_size; output files are written directly via htslib. While SET enable_external_access = false, COPY FORMAT vcf refuses to run (both DuckDB's COPY gate and DuckHTS's bind check reject external file access).
+
+### BCF output
+
+COMPRESSION 'auto' and 'bgzf' write BGZF-compressed BCF ('wb'); 'uncompressed' writes uncompressed BCF ('wbu', suitable for piping to bcftools). In Mode 2 (direct SQL sites), every emitted contig must be declared in HEADER_FROM or ADD_HEADER because binary BCF stores contig IDs in the header written before records.
+
+### Examples
+
+```sql
+COPY (SELECT RAW_RECORD FROM read_bcf('formatcols.vcf.gz', include_raw_record := TRUE) WHERE CHROM = 'chr1') TO 'chr1.bcf' (FORMAT bcf, HEADER_FROM 'formatcols.vcf.gz', THREADS 2);
+```
+
+```sql
+COPY (SELECT CHROM, POS, REF, ALT FROM read_bcf('vcf_file.bcf') LIMIT 10) TO 'sites.bcf' (FORMAT bcf, HEADER_FROM 'vcf_file.bcf', COMPRESSION 'uncompressed');
 ```

@@ -77,6 +77,11 @@
 #'   ordering by it restores file order, also among records at one position.
 #'   Input that is not BGZF-compressed gives `NA`. The default keeps the
 #'   existing schema.
+#' @param include_raw_record Logical. If `TRUE`, add a `RAW_RECORD` `BLOB`
+#'   column after `FILTER` (or `FILE_OFFSET` when enabled) carrying the
+#'   verbatim htslib BCF record payload and header fingerprint for lossless
+#'   passthrough and selective patching via `COPY ... TO (FORMAT vcf|bcf)`.
+#'   The default keeps the existing schema.
 #'
 #' @return Invisible TRUE on success
 #'
@@ -106,6 +111,7 @@ rduckhts_bcf <- function(
   samples = NULL,
   regions_var = NULL,
   include_file_offset = FALSE,
+  include_raw_record = FALSE,
   duplicate_names = "error"
 ) {
   duplicate_names <- match.arg(duplicate_names, c("error", "suffix"))
@@ -113,9 +119,14 @@ rduckhts_bcf <- function(
       is.na(include_file_offset)) {
     stop("include_file_offset must be TRUE or FALSE", call. = FALSE)
   }
+  if (!is.logical(include_raw_record) || length(include_raw_record) != 1L ||
+      is.na(include_raw_record)) {
+    stop("include_raw_record must be TRUE or FALSE", call. = FALSE)
+  }
   .duckhts_check_table_target(con, table_name, overwrite)
   params <- list()
   if (include_file_offset) params$include_file_offset <- "true"
+  if (include_raw_record) params$include_raw_record <- "true"
   if (duplicate_names != "error") params$duplicate_names <- sql_quote_string(con, duplicate_names)
   if (!is.null(samples)) params$samples <- sql_quote_string(con, samples)
   if (!is.null(region)) {

@@ -167,7 +167,7 @@ statement ok
 COPY (
     SELECT rtrim(replace(content, E'rs1\tA\tT', E'rs1\tTAAA\tT'), E'\n')
     FROM read_text('test/data/score_input.vcf')
-) TO '__WORKING_DIRECTORY__/test/sql/score_spans.vcf' (HEADER false, QUOTE '', ESCAPE '');
+) TO '__WORKING_DIRECTORY__/test/sql/score_spans.vcf' (FORMAT CSV, HEADER false, QUOTE '', ESCAPE '');
 
 query ITT
 SELECT mode, SAMPLE, round(score_summary, 3)

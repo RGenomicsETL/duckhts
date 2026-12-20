@@ -41,6 +41,7 @@ DUCKDB_EXTENSION_EXTERN
 #include "include/bcf_field_vector.h"
 #include "include/bcf_filter_vector.h"
 #include "include/bcf_format.h"
+#include "include/bcf_raw_record.h"
 
 // =============================================================================
 // Constants
@@ -82,6 +83,7 @@ typedef enum {
     BCF_OUT_QUAL,
     BCF_OUT_FILTER,
     BCF_OUT_FILE_OFFSET,
+    BCF_OUT_RAW_RECORD,
     BCF_OUT_VEP,
     BCF_OUT_INFO,
     BCF_OUT_SAMPLE_ID,
@@ -138,6 +140,8 @@ typedef struct {
     int sample_id_col_idx;     // Column index for SAMPLE_ID (when tidy_format=true)
 
     int file_offset_col_idx;   // Column index for FILE_OFFSET (include_file_offset), else -1
+    int raw_record_col_idx;    // Column index for RAW_RECORD (include_raw_record), else -1
+    uint64_t hdr_fingerprint;  // Bound post-sample-subset header dictionary fingerprint
 
     // Field metadata
     int n_info_fields;
@@ -206,6 +210,10 @@ typedef struct {
     int file_offset_projected;
     int file_offset_bgzf;
     uint64_t record_end_offset;
+
+    // RAW_RECORD: binary bcf1_t wire payload, encoded once per record.
+    int raw_record_projected;
+    kstring_t raw_record_kstr;
 
     // Parallel scan state
     int is_parallel;
@@ -399,6 +407,7 @@ static void destroy_init_data(void* data) {
         duckdb_free(init->format_groups);
     }
     ks_free(&init->gt_kstr);
+    ks_free(&init->raw_record_kstr);
 
     duckdb_free(init);
 }
@@ -423,6 +432,10 @@ static int bcf_projection_unpack_mask(const bcf_bind_data_t* bind, const idx_t* 
         }
         if (col_id == COL_FILTER) {
             mask |= BCF_UN_FLT;
+            continue;
+        }
+        if (bind->raw_record_col_idx >= 0 && col_id == (idx_t)bind->raw_record_col_idx) {
+            mask |= BCF_UN_ALL;
             continue;
         }
         if (bind->vep_schema &&
@@ -557,6 +570,12 @@ static int bcf_projected_columns_init(bcf_init_data_t *local, const bcf_bind_dat
         if (bind->file_offset_col_idx >= 0 && col_id == (idx_t)bind->file_offset_col_idx) {
             col->kind = BCF_OUT_FILE_OFFSET;
             local->file_offset_projected = 1;
+            continue;
+        }
+
+        if (bind->raw_record_col_idx >= 0 && col_id == (idx_t)bind->raw_record_col_idx) {
+            col->kind = BCF_OUT_RAW_RECORD;
+            local->raw_record_projected = 1;
             continue;
         }
 
@@ -846,6 +865,7 @@ static void bcf_read_bind(duckdb_bind_info info) {
                   duckhts_bind_varchar(info, "additional_csq_column_types", &additional_csq_column_types);
     int tidy_format = duckhts_bind_bool(info, "tidy_format", false);
     int include_file_offset = duckhts_bind_bool(info, "include_file_offset", false);
+    int include_raw_record = duckhts_bind_bool(info, "include_raw_record", false);
     int duplicate_names = duckhts_bind_choice(info, "duplicate_names", duplicate_choices, 0);
     int64_t requested_threads = duckhts_bind_int64(info, "decompression_threads", 0);
     int scan_sequential = 0;
@@ -968,6 +988,8 @@ static void bcf_read_bind(duckdb_bind_info info) {
     bind->tidy_format = tidy_format;
     bind->sample_id_col_idx = -1;  // Will be set if tidy_format=true
     bind->file_offset_col_idx = -1;  // Will be set if include_file_offset=true
+    bind->raw_record_col_idx = -1;   // Will be set if include_raw_record=true
+    bind->hdr_fingerprint = duckhts_bcf_hdr_fingerprint(hdr);
     bind->n_vep_fields = 0;
     bind->vep_col_start = COL_CORE_COUNT;
     bind->info_col_start = COL_CORE_COUNT;
@@ -1022,6 +1044,15 @@ static void bcf_read_bind(duckdb_bind_info info) {
         duckdb_bind_add_result_column(info, "FILE_OFFSET", ubigint_type);
         duckdb_destroy_logical_type(&ubigint_type);
         bind->file_offset_col_idx = col_idx;
+        col_idx++;
+    }
+
+    // RAW_RECORD - BLOB, only when requested
+    if (include_raw_record) {
+        duckdb_logical_type blob_type = duckdb_create_logical_type(DUCKDB_TYPE_BLOB);
+        duckdb_bind_add_result_column(info, "RAW_RECORD", blob_type);
+        duckdb_destroy_logical_type(&blob_type);
+        bind->raw_record_col_idx = col_idx;
         col_idx++;
     }
 
@@ -1395,6 +1426,13 @@ static void bcf_read_local_init(duckdb_init_info info) {
         return;
     }
 
+    if (local->raw_record_projected &&
+        duckhts_bcf_hdr_fingerprint(local->scan.hdr) != bind->hdr_fingerprint) {
+        duckdb_init_set_error(info, "read_bcf: header dictionary changed since bind");
+        destroy_init_data(local);
+        return;
+    }
+
     /* Only BGZF compression gives virtual positions that every scan path of
      * one file shares. is_bgzf selects the fp union member; a BCF stream
      * without BGZF blocks and a plain gzip VCF also use it, so the compression
@@ -1679,6 +1717,17 @@ static void bcf_read_function(duckdb_function_info info, duckdb_data_chunk outpu
                 init->record_end_offset = (uint64_t)bgzf_tell(init->scan.fp->fp.bgzf);
             }
 
+            if (init->raw_record_projected) {
+                if (!duckhts_bcf_raw_record_encode(init->rec, bind->hdr_fingerprint,
+                                                   &init->raw_record_kstr,
+                                                   scan_err, sizeof(scan_err))) {
+                    duckdb_function_set_error(info, scan_err[0] ? scan_err : "read_bcf: failed to encode RAW_RECORD");
+                    init->done = 1;
+                    scan_error = 1;
+                    break;
+                }
+            }
+
             if (init->unpack_mask) {
                 bcf_unpack(init->rec, init->unpack_mask);
             }
@@ -1819,6 +1868,11 @@ static void bcf_read_function(duckdb_function_info info, duckdb_data_chunk outpu
                 }
                 uint64_t* data = (uint64_t*)duckdb_vector_get_data(vec);
                 data[row_idx] = init->record_end_offset;
+                break;
+            }
+            case BCF_OUT_RAW_RECORD: {
+                duckdb_vector_assign_string_element_len(vec, row_idx, init->raw_record_kstr.s,
+                                                        (idx_t)init->raw_record_kstr.l);
                 break;
             }
             case BCF_OUT_VEP: {
@@ -2124,6 +2178,7 @@ void register_read_bcf_function(duckdb_connection connection) {
     duckdb_table_function_add_named_parameter(tf, "decode_error_policy", varchar_type);  // 'null', 'warn', or 'error'
     duckdb_table_function_add_named_parameter(tf, "samples", varchar_type);
     duckdb_table_function_add_named_parameter(tf, "include_file_offset", bool_type);  // optional FILE_OFFSET column
+    duckdb_table_function_add_named_parameter(tf, "include_raw_record", bool_type);   // optional RAW_RECORD BLOB column
     duckdb_destroy_logical_type(&varchar_type);
     duckdb_destroy_logical_type(&bool_type);
     duckdb_destroy_logical_type(&bigint_type);

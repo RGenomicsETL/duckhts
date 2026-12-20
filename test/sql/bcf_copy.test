@@ -1,0 +1,558 @@
+# name: test/sql/bcf_copy.test
+# description: read_bcf include_raw_record and native COPY ... TO (FORMAT vcf | FORMAT bcf)
+# group: [duckhts]
+
+require duckhts
+
+# ---------------------------------------------------------------------------
+# 1. read_bcf(..., include_raw_record := ...) schema contract
+# ---------------------------------------------------------------------------
+
+# Opt-in: absent by default, for false, and for NULL.
+query I
+SELECT count(*) FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf'))
+WHERE column_name = 'RAW_RECORD';
+----
+0
+
+query I
+SELECT count(*) FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := false))
+WHERE column_name = 'RAW_RECORD';
+----
+0
+
+query I
+SELECT count(*) FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := NULL))
+WHERE column_name = 'RAW_RECORD';
+----
+0
+
+# Positioned directly after FILTER (or after FILE_OFFSET when both are enabled), in wide and tidy modes.
+query TT
+SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true))
+LIMIT 3 OFFSET 6;
+----
+FILTER	VARCHAR[]
+RAW_RECORD	BLOB
+INFO_TEST	INTEGER
+
+query TT
+SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_file_offset := true, include_raw_record := true))
+LIMIT 3 OFFSET 6;
+----
+FILTER	VARCHAR[]
+FILE_OFFSET	UBIGINT
+RAW_RECORD	BLOB
+
+query TT
+SELECT column_name, column_type FROM (DESCRIBE SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', tidy_format := true, include_raw_record := true))
+LIMIT 3 OFFSET 6;
+----
+FILTER	VARCHAR[]
+RAW_RECORD	BLOB
+INFO_TEST	INTEGER
+
+# ---------------------------------------------------------------------------
+# 2. Mode 1: lossless RAW_RECORD passthrough to VCF, BGZF VCF.GZ, BCF, uncompressed BCF
+# ---------------------------------------------------------------------------
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true, include_file_offset := true)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_pass.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf'
+);
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true, include_file_offset := true)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_pass.vcf.gz' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf',
+  THREADS 2
+);
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true, include_file_offset := true)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_pass.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf',
+  THREADS 2
+);
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true, include_file_offset := true)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_pass_uncomp.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf',
+  COMPRESSION 'uncompressed'
+);
+
+# Exact symmetric difference across all columns (core + INFO + sample FORMAT/GT) must be zero.
+query IIII
+SELECT
+  (SELECT count(*) FROM (
+    (SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf') EXCEPT ALL SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.vcf'))
+    UNION ALL
+    (SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.vcf') EXCEPT ALL SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf'))
+  )),
+  (SELECT count(*) FROM (
+    (SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf') EXCEPT ALL SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.vcf.gz'))
+    UNION ALL
+    (SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.vcf.gz') EXCEPT ALL SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf'))
+  )),
+  (SELECT count(*) FROM (
+    (SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf') EXCEPT ALL SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.bcf'))
+    UNION ALL
+    (SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass.bcf') EXCEPT ALL SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf'))
+  )),
+  (SELECT count(*) FROM (
+    (SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf') EXCEPT ALL SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass_uncomp.bcf'))
+    UNION ALL
+    (SELECT * FROM read_bcf('/tmp/duckhts_bcf_copy_pass_uncomp.bcf') EXCEPT ALL SELECT * FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf'))
+  ));
+----
+0	0	0	0
+
+# Verify BGZF magic (1F 8B 08 04) on .vcf.gz and compressed .bcf, and uncompressed BCF magic (BCF\x02\x02).
+query TTT
+SELECT
+  hex(content[1:4]), bcf_hdr, bcf_raw
+FROM read_blob('/tmp/duckhts_bcf_copy_pass.vcf.gz')
+CROSS JOIN (SELECT hex(content[1:4]) AS bcf_hdr FROM read_blob('/tmp/duckhts_bcf_copy_pass.bcf'))
+CROSS JOIN (SELECT hex(content[1:3]) AS bcf_raw FROM read_blob('/tmp/duckhts_bcf_copy_pass_uncomp.bcf'));
+----
+1F8B0804	1F8B0804	424346
+
+# Parallel indexed multi-contig passthrough preserves exact record count and order via FILE_OFFSET.
+statement ok
+SET threads = 4;
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/bcf_offset.bcf', include_raw_record := true, include_file_offset := true)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_parallel.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/bcf_offset.bcf'
+);
+
+query II
+SELECT
+  (SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_parallel.bcf')),
+  (SELECT count(*) FROM (
+    (SELECT CHROM, POS, ID, REF, ALT, INFO_PAD FROM read_bcf('__WORKING_DIRECTORY__/test/data/bcf_offset.bcf')
+     EXCEPT ALL
+     SELECT CHROM, POS, ID, REF, ALT, INFO_PAD FROM read_bcf('/tmp/duckhts_bcf_copy_parallel.bcf'))
+    UNION ALL
+    (SELECT CHROM, POS, ID, REF, ALT, INFO_PAD FROM read_bcf('/tmp/duckhts_bcf_copy_parallel.bcf')
+     EXCEPT ALL
+     SELECT CHROM, POS, ID, REF, ALT, INFO_PAD FROM read_bcf('__WORKING_DIRECTORY__/test/data/bcf_offset.bcf'))
+  ));
+----
+120	0
+
+# ---------------------------------------------------------------------------
+# 3. Mode 1 + patch STRUCT (pos, id, ref, alt, qual, filter, info) + ADD_HEADER
+# ---------------------------------------------------------------------------
+
+statement ok
+COPY (
+  SELECT RAW_RECORD,
+         CASE
+           WHEN POS = 3000150 THEN {
+             'id': CHROM || '-' || (POS - 1) || '-' || REF || '-' || ALT[1],
+             'qual': 99.5,
+             'filter': 'LowQual',
+             'info': {
+               'SQL_FLAG': TRUE,
+               'SQL_INT': 42,
+               'SQL_INTS': [1, 2, 3],
+               'SQL_FLT': 0.25,
+               'SQL_FLTS': [0.5, 1.5],
+               'SQL_STR': 'patched',
+               'SQL_STRS': ['a', 'b'],
+               'TEST': NULL,
+               'AN': NULL
+             }
+           }
+           WHEN POS = 3000151 THEN {
+             'id': NULL,
+             'qual': NULL,
+             'filter': NULL,
+             'info': {
+               'SQL_FLAG': FALSE,
+               'SQL_INT': NULL,
+               'SQL_INTS': NULL,
+               'SQL_FLT': NULL,
+               'SQL_FLTS': NULL,
+               'SQL_STR': NULL,
+               'SQL_STRS': NULL,
+               'TEST': 77,
+               'AN': INFO_AN
+             }
+           }
+           ELSE NULL
+         END
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', include_raw_record := true, include_file_offset := true)
+  WHERE POS IN (3000150, 3000151, 3062915)
+  ORDER BY FILE_OFFSET
+) TO '/tmp/duckhts_bcf_copy_patched.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf',
+  ADD_HEADER [
+    '##FILTER=<ID=LowQual,Description="Tagged in SQL">',
+    '##INFO=<ID=SQL_FLAG,Number=0,Type=Flag,Description="Flag">',
+    '##INFO=<ID=SQL_INT,Number=1,Type=Integer,Description="Int">',
+    '##INFO=<ID=SQL_INTS,Number=.,Type=Integer,Description="Int list">',
+    '##INFO=<ID=SQL_FLT,Number=1,Type=Float,Description="Float">',
+    '##INFO=<ID=SQL_FLTS,Number=.,Type=Float,Description="Float list">',
+    '##INFO=<ID=SQL_STR,Number=1,Type=String,Description="String">',
+    '##INFO=<ID=SQL_STRS,Number=.,Type=String,Description="String list">'
+  ]
+);
+
+query ITRTIITITRTTTTT
+SELECT
+  POS, ID, QUAL, FILTER,
+  INFO_AN, INFO_TEST, INFO_SQL_FLAG, INFO_SQL_INT, INFO_SQL_INTS,
+  round(INFO_SQL_FLT, 2), INFO_SQL_FLTS, INFO_SQL_STR, INFO_SQL_STRS,
+  FORMAT_GT_A, FORMAT_GT_B
+FROM read_bcf('/tmp/duckhts_bcf_copy_patched.bcf')
+ORDER BY POS, ID NULLS LAST;
+----
+3000150	1-3000149-C-T	99.5	[LowQual]	NULL	NULL	true	42	[1, 2, 3]	0.25	[0.5, 1.5]	patched	[a, b]	0/1	0/1
+3000151	NULL	NULL	NULL	4	77	false	NULL	NULL	NULL	NULL	NULL	NULL	0/1	0/1
+3062915	id3D	12.899999618530273	[q10]	4	NULL	false	NULL	NULL	NULL	NULL	NULL	NULL	0/1	0/1
+3062915	idSNP	12.600000381469727	[test]	3	5	false	NULL	NULL	NULL	NULL	NULL	NULL	0/1	2
+
+# Patch pos, ref, and alt on a single record while keeping sample genotypes intact.
+statement ok
+COPY (
+  SELECT RAW_RECORD,
+         {'pos': POS + 10, 'ref': 'G', 'alt': ['A', 'C']}
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_allele_patch.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+
+query TITTT
+SELECT CHROM, POS, REF, ALT, FORMAT_S_S1
+FROM read_bcf('/tmp/duckhts_bcf_copy_allele_patch.vcf');
+----
+1	110	G	[A, C]	a
+
+# Single-string ADD_HEADER form + vcfexpress-style VEP/CSQ lambda filter -> BGZF VCF.GZ.
+statement ok
+COPY (
+  SELECT RAW_RECORD,
+         {'filter': ['PASS'], 'info': {'MISSENSE_HIT': TRUE}}
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/test_vep.vcf', include_raw_record := true)
+  WHERE list_bool_or(list_transform(VEP_Consequence, lambda c: c LIKE '%missense%'))
+) TO '/tmp/duckhts_bcf_copy_vep.vcf.gz' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/test_vep.vcf',
+  ADD_HEADER '##INFO=<ID=MISSENSE_HIT,Number=0,Type=Flag,Description="Missense VEP consequence">'
+);
+
+query II
+SELECT count(*), count(*) FILTER (WHERE INFO_MISSENSE_HIT)
+FROM read_bcf('/tmp/duckhts_bcf_copy_vep.vcf.gz');
+----
+15	15
+
+# ---------------------------------------------------------------------------
+# 4. SAMPLES subsetting + header fingerprint validation
+# ---------------------------------------------------------------------------
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', samples := 'B', include_raw_record := true)
+  LIMIT 3
+) TO '/tmp/duckhts_bcf_copy_sample_b.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf',
+  SAMPLES 'B'
+);
+
+query IT
+SELECT sample_index, sample_name FROM read_bcf_samples('/tmp/duckhts_bcf_copy_sample_b.bcf');
+----
+0	B
+
+query I
+SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_sample_b.bcf');
+----
+3
+
+# Mismatched SAMPLES vs HEADER_FROM must reject on header fingerprint mismatch.
+statement error
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf', samples := 'B', include_raw_record := true)
+  LIMIT 1
+) TO '/tmp/duckhts_bcf_copy_bad_fp.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf'
+);
+----
+RAW_RECORD header fingerprint does not match HEADER_FROM
+
+# ---------------------------------------------------------------------------
+# 5. Mode 2: direct SQL sites/INFO export (4, 7, 8 columns; VARCHAR and STRUCT INFO)
+# ---------------------------------------------------------------------------
+
+# 4-column sites without HEADER_FROM -> VCF
+statement ok
+COPY (
+  SELECT * FROM (VALUES
+    ('chr1', 100::BIGINT, 'A', ['G']),
+    ('chr2', 250::BIGINT, 'TC', ['T', 'TG'])
+  ) t(c, p, r, a)
+) TO '/tmp/duckhts_bcf_copy_sites4.vcf' (FORMAT vcf);
+
+query TITT
+SELECT CHROM, POS, REF, ALT FROM read_bcf('/tmp/duckhts_bcf_copy_sites4.vcf') ORDER BY CHROM, POS;
+----
+chr1	100	A	[G]
+chr2	250	TC	[T, TG]
+
+# 7-column sites with HEADER_FROM strips sample columns so header matches sites records.
+statement ok
+COPY (
+  SELECT CHROM, POS, ID, REF, ALT, QUAL, FILTER
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/vcf_file.bcf')
+  LIMIT 2
+) TO '/tmp/duckhts_bcf_copy_sites7.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/vcf_file.bcf'
+);
+
+query II
+SELECT
+  (SELECT count(*) FROM read_bcf_samples('/tmp/duckhts_bcf_copy_sites7.bcf')),
+  (SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_sites7.bcf'));
+----
+0	2
+
+# 8-column sites with raw VARCHAR INFO and typed STRUCT INFO (including SQLNULL & DECIMAL).
+statement ok
+COPY (
+  SELECT * FROM (VALUES
+    ('chr1', 100, 'rs1', 'A', 'G', 45.5, 'PASS', 'DP=20;AF=0.25;FLG'),
+    ('chr1', 200, NULL,  'C', NULL, NULL, NULL, '.')
+  ) t(c, p, id, r, a, q, f, info)
+) TO '/tmp/duckhts_bcf_copy_sites_info_str.bcf' (
+  FORMAT bcf,
+  ADD_HEADER [
+    '##contig=<ID=chr1>',
+    '##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">',
+    '##INFO=<ID=AF,Number=A,Type=Float,Description="AF">',
+    '##INFO=<ID=FLG,Number=0,Type=Flag,Description="Flag">'
+  ]
+);
+
+query TITTTRITT
+SELECT CHROM, POS, ID, REF, ALT, QUAL, INFO_DP, INFO_AF, INFO_FLG
+FROM read_bcf('/tmp/duckhts_bcf_copy_sites_info_str.bcf')
+ORDER BY POS;
+----
+chr1	100	rs1	A	[G]	45.5	20	[0.25]	true
+chr1	200	NULL	C	[]	NULL	NULL	NULL	false
+
+statement ok
+COPY (
+  SELECT * FROM (VALUES
+    ('chr1', 100, 'rs1', 'A', ['G', 'T'], 50.5, ['PASS'], {'DP': 42, 'AF': [0.25, 0.1], 'TAG': 'ok', 'FLG': TRUE}),
+    ('chr1', 200, NULL,  'C', NULL,       NULL, NULL,     {'DP': NULL, 'AF': [], 'TAG': NULL, 'FLG': FALSE})
+  ) t(c, p, id, r, a, q, f, info)
+) TO '/tmp/duckhts_bcf_copy_sites_info_struct.bcf' (
+  FORMAT bcf,
+  ADD_HEADER [
+    '##contig=<ID=chr1>',
+    '##INFO=<ID=DP,Number=1,Type=Integer,Description="Depth">',
+    '##INFO=<ID=AF,Number=A,Type=Float,Description="AF">',
+    '##INFO=<ID=TAG,Number=1,Type=String,Description="Tag">',
+    '##INFO=<ID=FLG,Number=0,Type=Flag,Description="Flag">'
+  ]
+);
+
+query TITTTRTITTT
+SELECT CHROM, POS, ID, REF, ALT, QUAL, FILTER, INFO_DP, INFO_AF, INFO_TAG, INFO_FLG
+FROM read_bcf('/tmp/duckhts_bcf_copy_sites_info_struct.bcf')
+ORDER BY POS;
+----
+chr1	100	rs1	A	[G, T]	50.5	[PASS]	42	[0.25, 0.1]	ok	true
+chr1	200	NULL	C	[]	NULL	NULL	NULL	NULL	NULL	false
+
+# ---------------------------------------------------------------------------
+# 6. File access (duckhts_file_system = 'duckdb'), OVERWRITE, and error controls
+# ---------------------------------------------------------------------------
+
+statement ok
+SET duckhts_file_system = 'duckdb';
+
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_duckdb_fs.bcf' (
+  FORMAT bcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+
+query IT
+SELECT POS, FORMAT_S_S1 FROM read_bcf('/tmp/duckhts_bcf_copy_duckdb_fs.bcf');
+----
+100	a
+
+statement ok
+SET duckhts_file_system = 'htslib';
+
+# ALLOW_OVERWRITE false must refuse an existing file (both default USE_TMP_FILE and USE_TMP_FILE false)
+# and leave its content intact.
+statement error
+COPY (
+  SELECT 'chr1', 999, 'A', 'G'
+) TO '/tmp/duckhts_bcf_copy_sites4.vcf' (FORMAT vcf, ALLOW_OVERWRITE false);
+----
+already exists
+
+statement error
+COPY (
+  SELECT 'chr1', 999, 'A', 'G'
+) TO '/tmp/duckhts_bcf_copy_sites4.vcf' (FORMAT vcf, ALLOW_OVERWRITE false, USE_TMP_FILE false);
+----
+already exists
+
+# Overwriting an existing .vcf.gz under DuckDB's default USE_TMP_FILE must preserve BGZF auto-detection.
+statement ok
+COPY (
+  SELECT RAW_RECORD
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_pass.vcf.gz' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+
+query TI
+SELECT
+  hex(content[1:4]),
+  (SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_pass.vcf.gz'))
+FROM read_blob('/tmp/duckhts_bcf_copy_pass.vcf.gz');
+----
+1F8B0804	1
+
+query I
+SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_sites4.vcf');
+----
+2
+
+# RAW_RECORD mode without HEADER_FROM errors at bind.
+statement error
+COPY (
+  SELECT RAW_RECORD FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_no_hdr.vcf' (FORMAT vcf);
+----
+RAW_RECORD mode requires HEADER_FROM
+
+# Undeclared contig in BCF Mode 2 errors.
+statement error
+COPY (
+  SELECT 'chrUn', 100, 'A', 'G'
+) TO '/tmp/duckhts_bcf_copy_bad_ctg.bcf' (FORMAT bcf);
+----
+contig 'chrUn' is not declared in header
+
+# Undeclared FILTER errors.
+statement error
+COPY (
+  SELECT RAW_RECORD, {'filter': 'NoSuchFilter'}
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_bad_flt.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+----
+FILTER 'NoSuchFilter' is not declared in header
+
+# Undeclared INFO errors.
+statement error
+COPY (
+  SELECT RAW_RECORD, {'info': {'NO_SUCH_TAG': 1}}
+  FROM read_bcf('__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz', include_raw_record := true)
+) TO '/tmp/duckhts_bcf_copy_bad_info.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+----
+INFO tag 'NO_SUCH_TAG' is not declared in header
+
+# Unknown COPY option errors.
+statement error
+COPY (
+  SELECT 'chr1', 100, 'A', 'G'
+) TO '/tmp/duckhts_bcf_copy_bad_opt.vcf' (FORMAT vcf, BOGUS_OPT 1);
+----
+unknown option 'BOGUS_OPT'
+
+# Invalid RAW_RECORD blob errors.
+statement error
+COPY (
+  SELECT '\x00\x01\x02'::BLOB
+) TO '/tmp/duckhts_bcf_copy_bad_blob.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz'
+);
+----
+RAW_RECORD blob is truncated or empty
+
+# Failed overwrite preserves existing destination without leaving temp staging files.
+statement error
+COPY (
+  SELECT '\x00\x01\x02'::BLOB
+) TO '/tmp/duckhts_bcf_copy_sites4.vcf' (
+  FORMAT vcf,
+  HEADER_FROM '__WORKING_DIRECTORY__/test/data/formatcols.vcf.gz',
+  ALLOW_OVERWRITE true
+);
+----
+RAW_RECORD blob is truncated or empty
+
+query I
+SELECT count(*) FROM read_bcf('/tmp/duckhts_bcf_copy_sites4.vcf');
+----
+2
+
+query I
+SELECT count(*) FROM glob('/tmp/duckhts_bcf_copy_*.duckhts-*.tmp');
+----
+0
+
+# enable_external_access = false must refuse COPY FORMAT vcf and bcf.
+statement ok
+SET enable_external_access = false;
+
+statement error
+COPY (SELECT 'chr1', 100, 'A', 'G') TO '/tmp/duckhts_bcf_copy_blocked.vcf' (FORMAT vcf);
+----
+disabled by configuration
+
+statement error
+COPY (SELECT 'chr1', 100, 'A', 'G') TO '/tmp/duckhts_bcf_copy_blocked.bcf' (FORMAT bcf);
+----
+disabled by configuration

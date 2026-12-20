@@ -247,3 +247,10 @@ This section is generated from `functions.yaml`.
 | [`cigar_has_op`](reference.md#cigar_has_op) | scalar |  | Test whether a CIGAR string contains at least one instance of the requested operator. Overloaded to also accept a UINTEGER[] binary CIGAR (as produced by read_bam(cigar_representation := 'binary')); the binary overload is bit-identical to the text path. |
 | [`cigar_aligned_blocks`](reference.md#cigar_aligned_blocks) | scalar |  | Return the aligned blocks of a CIGAR as a struct of three parallel BIGINT lists: ref_start, query_start and width, one entry per M, = or X op in CIGAR order. Overloaded to also accept a UINTEGER[] binary CIGAR (as produced by read_bam(cigar_representation := 'binary')); the binary overload is bit-identical to the text path. |
 
+### Writers
+
+| Function | Kind | R helper | Description |
+| --- | --- | --- | --- |
+| [`vcf`](reference.md#vcf) | copy |  | Write SQL query results as VCF or BGZF-compressed VCF.GZ via htslib, supporting lossless RAW_RECORD passthrough with optional patch STRUCTs and direct sites/INFO export. |
+| [`bcf`](reference.md#bcf) | copy |  | Write SQL query results as binary BCF (BGZF-compressed by default or uncompressed) via htslib, supporting lossless RAW_RECORD passthrough with optional patch STRUCTs and direct sites/INFO export. |
+

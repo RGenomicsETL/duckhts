@@ -1,5 +1,23 @@
 # DuckHTS Extension News
 
+# duckhts 2.1.0.9000 (2.2.0 preview)
+
+- Added native DuckDB `COPY ... TO '<path>' (FORMAT vcf)` and `(FORMAT bcf)` writers
+  backed by htslib (`src/bcf_copy.c`), alongside an opt-in `include_raw_record := TRUE`
+  parameter on `read_bcf()` that exposes `RAW_RECORD BLOB` (htslib-packed BCF record
+  bytes plus an FNV-1a header-dictionary fingerprint).
+  - **Mode 1 (record passthrough + optional patch STRUCT):** accepts `(RAW_RECORD)` or
+    `(RAW_RECORD, patch STRUCT(...))` with `HEADER_FROM` (and optional `SAMPLES`),
+    preserving INFO and sample FORMAT/GT payloads losslessly while selectively updating
+    `pos`, `id`, `ref`, `alt`, `qual`, `filter`, or typed `info` subfields.
+  - **Mode 2 (direct SQL sites/INFO):** accepts 4, 7, or 8 columns
+    `(CHROM, POS, [ID,] REF, ALT [, QUAL, FILTER [, INFO]])` where `INFO` is a raw VCF
+    string or typed `STRUCT`, with optional `HEADER_FROM` (sample columns stripped).
+  - Supports `HEADER_FROM` (alias `HEADER_VCF`), `SAMPLES`, `ADD_HEADER` (single line or
+    list), `COMPRESSION` (`auto`, `bgzf`, `uncompressed`), `THREADS`, `ALLOW_OVERWRITE`, atomic
+    staged file publishing, `/dev/stdout` / `-` streaming, `SET duckhts_file_system` for
+    `HEADER_FROM`, and refuses to bind while `SET enable_external_access = false`.
+
 # duckhts 2.1.0
 
 - While `SET enable_external_access = false`, the functions that write files refuse
